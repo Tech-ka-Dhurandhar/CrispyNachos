@@ -1,0 +1,72 @@
+{
+ "pooled": {
+  "n": 587,
+  "subjects": 108,
+  "mae": 1.262,
+  "mae_median": 1.225,
+  "rmse": 2.113,
+  "r": 0.042,
+  "skill": [
+   -0.031,
+   [
+    -0.058,
+    -0.005
+   ]
+  ],
+  "skill_pulse_rate_only": [
+   -0.162,
+   [
+    -0.243,
+    -0.096
+   ]
+  ],
+  "final_mae": 1.225,
+  "final_skill": [
+   0.0,
+   [
+    0.0,
+    0.0
+   ]
+  ]
+ },
+ "mcd": {
+  "n": 587,
+  "subjects": 108,
+  "mae": 1.262,
+  "mae_median": 1.225,
+  "rmse": 2.113,
+  "r": 0.042,
+  "skill": [
+   -0.031,
+   [
+    -0.058,
+    -0.005
+   ]
+  ],
+  "skill_pulse_rate_only": [
+   -0.162,
+   [
+    -0.243,
+    -0.096
+   ]
+  ],
+  "final_mae": 1.225,
+  "final_skill": [
+   0.0,
+   [
+    0.0,
+    0.0
+   ]
+  ]
+ },
+ "fallback_k_folds": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "fallback_k_all": 0.0,
+ "probe: red pulse +20% moves SpO2 by": -0.011,
+ "parameters per head": 14532
+}

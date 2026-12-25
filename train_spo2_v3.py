@@ -229,7 +229,18 @@ def boot(fn, subj, n=2000, seed=0):
     return [round(float(q), 3) for q in np.percentile(v, [2.5, 97.5])]
 
 
-def report(rows, y, pred, med, hr, probe):
+def fit_shrink_k(y, pred, med):
+    """Choose k in [0, 1] (step 0.05) minimizing MAE of median + k * (pred - median)."""
+    diff = pred - med
+    best_k, best_mae = 0.0, float("inf")
+    for k in np.round(np.arange(0.0, 1.001, 0.05), 2):
+        mae_k = float(np.abs(med + k * diff - y).mean())
+        if mae_k < best_mae - 1e-12:
+            best_k, best_mae = float(k), mae_k
+    return best_k
+
+
+def report(rows, y, pred, med, hr, probe, final=None, k_folds=None, k_all=None):
     subj = np.array([r["subject"] for r in rows]); cond = np.array([r["condition"] for r in rows])
     src = np.array([r["source"] for r in rows]); sess = np.array([r["session"] for r in rows])
     skill = lambda p, i: 1 - np.abs(p[i] - y[i]).mean() / max(np.abs(med[i] - y[i]).mean(), 1e-9)
@@ -239,9 +250,17 @@ def report(rows, y, pred, med, hr, probe):
         if len(i0) == 0: continue
         sk = lambda p: (round(float(skill(p, i0)), 3), boot(lambda j: skill(p, i0[j]), subj[i0]))
         r = np.corrcoef(pred[i0], y[i0])[0, 1] if pred[i0].std() > 1e-6 else 0.0
-        out[s or "pooled"] = dict(n=len(i0), subjects=len(np.unique(subj[i0])), mae=round(float(np.abs(pred[i0] - y[i0]).mean()), 3),
+        entry = dict(n=len(i0), subjects=len(np.unique(subj[i0])), mae=round(float(np.abs(pred[i0] - y[i0]).mean()), 3),
             mae_median=round(float(np.abs(med[i0] - y[i0]).mean()), 3), rmse=round(float(np.sqrt(((pred[i0] - y[i0]) ** 2).mean())), 3),
             r=round(float(r), 3), skill=sk(pred), skill_pulse_rate_only=sk(hr))
+        if final is not None:
+            entry["final_mae"] = round(float(np.abs(final[i0] - y[i0]).mean()), 3)
+            entry["final_skill"] = sk(final)
+        out[s or "pooled"] = entry
+    if k_folds is not None:
+        out["fallback_k_folds"] = [round(float(v), 2) for v in k_folds]
+    if k_all is not None:
+        out["fallback_k_all"] = round(float(k_all), 2)
     clean = {}
     for i in np.flatnonzero(cond == "clean"): clean.setdefault(sess[i], []).append(np.abs(pred[i] - y[i]))
     for c in np.unique(cond[cond != "clean"]):
@@ -274,7 +293,13 @@ def apply(a):
         P.append(predict(n, data, range(len(data)), dev)[0]); R.append(predict(n, data, range(len(data)), dev, 1.2)[0])
         M.append([n.median[d["src"]].item() for d in data])
     p, m = np.mean(P, 0), np.mean(M, 0)
-    res = report(rows, y, p, m, m, np.mean(R, 0) - p); print(json.dumps(res, indent=1)); return res
+    k_path = os.path.join(a.apply, "shrink_k.json")
+    if os.path.exists(k_path):
+        k_all = float(json.load(open(k_path))["k"])
+    else:
+        k_all = 1.0
+    final = m + k_all * (p - m)
+    res = report(rows, y, p, m, m, np.mean(R, 0) - p, final=final, k_all=k_all); print(json.dumps(res, indent=1)); return res
 
 
 def main(a):
@@ -298,12 +323,22 @@ def main(a):
         for s, n in enumerate(nets):
             torch.save(dict(state=n.state_dict(), sources=sources, args=vars(a)), f"{a.out}/spo2_fold{k}_seed{s}.pt")
         print(f"fold {k} done, {time.time() - t0:.0f} s", flush=True)
-    res = report(rows, y, pred, med, hr, probe)
+    # Safe nested OOF fallback: final = median + k * (model - median), k in [0, 1] step 0.05
+    final = np.zeros_like(pred); k_folds = []
+    for k in range(5):
+        tr_oof = np.flatnonzero((f != k) & clean)
+        va_oof = np.flatnonzero(f == k)
+        kf = fit_shrink_k(y[tr_oof], pred[tr_oof], med[tr_oof]) if len(tr_oof) else 0.0
+        k_folds.append(kf)
+        final[va_oof] = med[va_oof] + kf * (pred[va_oof] - med[va_oof])
+    k_all = fit_shrink_k(y[clean], pred[clean], med[clean]) if clean.any() else 0.0
+    json.dump({"k": k_all, "k_folds": k_folds}, open(f"{a.out}/shrink_k.json", "w"), indent=1)
+    res = report(rows, y, pred, med, hr, probe, final=final, k_folds=k_folds, k_all=k_all)
     res["parameters per head"] = sum(p.numel() for p in nets[0].parameters())
     json.dump(res, open(f"{a.out}/report.json", "w"), indent=1)
     with open(f"{a.out}/oof_predictions.csv", "w", newline="") as h:       # stays local: one row per recording
-        w = csv.writer(h); w.writerow(["row", "fold", "condition", "spo2", "pred", "scale", "median", "pulse_rate_only"])
-        w.writerows([i, f[i], rows[i]["condition"], y[i], round(pred[i], 3), round(unc[i], 3), med[i], round(hr[i], 3)] for i in range(len(rows)))
+        w = csv.writer(h); w.writerow(["row", "fold", "condition", "spo2", "pred", "final", "scale", "median", "pulse_rate_only"])
+        w.writerows([i, f[i], rows[i]["condition"], y[i], round(pred[i], 3), round(final[i], 3), round(unc[i], 3), med[i], round(hr[i], 3)] for i in range(len(rows)))
     print(json.dumps(res, indent=1)); return res
 
 
