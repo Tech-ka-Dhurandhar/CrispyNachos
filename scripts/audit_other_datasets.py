@@ -1,10 +1,14 @@
-"""Read-only aggregate audit of remaining Drive datasets (no raw video copies)."""
+"""Read-only aggregate audit of remaining datasets (no raw video copies)."""
+import argparse
 import pathlib
 import h5py
 import numpy as np
 import pandas as pd
 
-root = pathlib.Path(r"G:\My Drive\IEEE\Data_Sets")
+ap = argparse.ArgumentParser()
+ap.add_argument("--data-root", required=True, help="Path to root folder containing C1_DLCN and MPU-rPPG")
+args = ap.parse_args()
+root = pathlib.Path(args.data_root)
 
 print("=== C1_DLCN ===")
 h5s = sorted((root / "C1_DLCN").glob("*.h5"))

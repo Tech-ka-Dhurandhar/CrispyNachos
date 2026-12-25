@@ -16,6 +16,7 @@ Implements all applicable gates and diagnostics from docs/round2_architecture.md
 Aggregate-only reporting: zero row-level patient IDs printed.
 """
 
+import argparse
 import csv
 import hashlib
 import json
@@ -29,9 +30,9 @@ import numpy as np
 import pandas as pd
 import torch
 
-WORK_ROOT = Path(r"P:\Pranshu\4) Projects\15) IEEE_SP")
-REPO_DIR = WORK_ROOT / "SPC-RRU-main"
-RUNS_ROOT = WORK_ROOT / "round2_local_runs"
+WORK_ROOT = Path(os.environ.get("SPO2_WORK_ROOT", Path.cwd()))
+REPO_DIR = Path(os.environ.get("SPC_RRU_DIR", WORK_ROOT / "SPC-RRU-main"))
+RUNS_ROOT = Path(os.environ.get("SPO2_RUNS_ROOT", WORK_ROOT / "runs"))
 if str(REPO_DIR) not in sys.path:
     sys.path.insert(0, str(REPO_DIR))
 
@@ -232,6 +233,13 @@ def extended_metrics(y, pred, med, subj):
 
 
 def main():
+    global REPO_DIR, RUNS_ROOT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo-dir", default=str(REPO_DIR), help="Path to SPC-RRU repository")
+    ap.add_argument("--runs-root", default=str(RUNS_ROOT), help="Directory containing runs and cache_npz")
+    args = ap.parse_args()
+    REPO_DIR = Path(args.repo_dir)
+    RUNS_ROOT = Path(args.runs_root)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"=== ROUND 2 COMPREHENSIVE TEST SUITE (device={device}) ===\n", flush=True)
     report: dict = {"device": str(device)}
@@ -386,14 +394,16 @@ def main():
         deg_out[rname] = r_deg
     report["paired_constraints_emulated"] = deg_out
 
-    # 7. Fairness (C2) via float64 D65 ITA on raw un-bandpassed zone_forehead
-    print("\n[7/8] Fairness (C2) ITA stratification (float64 D65 rgb2lab)...", flush=True)
+    # 7. Fairness (C2) via float64 D65 ITA (ONE group per subject via median ITA across recordings)
+    print("\n[7/8] Fairness (C2) ITA stratification (float64 D65 rgb2lab, 1 bin per subject)...", flush=True)
     ldf = pd.read_csv(RUNS_ROOT / "labels_mcd_dlcn_full.csv")
     oof_best = pd.read_csv(RUNS_ROOT / "v3_full_mcddlcn_both" / "oof_predictions.csv")
     pooled_mae = float(np.abs(oof_best["pred"] - oof_best["spo2"]).mean())
-    bins_data: dict[str, list] = {}
+    subj_itas: dict[str, list[float]] = {}
+    rec_rows = []
     for _, orow in oof_best.iterrows():
         lr = ldf.iloc[int(orow["row"])]
+        sid = str(lr["subject"])
         npz_p = RUNS_ROOT / str(lr["file"])
         try:
             d = np.load(str(npz_p), allow_pickle=False)
@@ -401,8 +411,15 @@ def main():
             ita = srgb_to_ita_f64(fh[:: max(1, len(fh) // 60)])
         except Exception:
             ita = float("nan")
-        b = ita_bin(ita)
-        bins_data.setdefault(b, []).append((str(lr["subject"]), abs(float(orow["pred"]) - float(orow["spo2"]))))
+        if np.isfinite(ita):
+            subj_itas.setdefault(sid, []).append(ita)
+        rec_rows.append((sid, abs(float(orow["pred"]) - float(orow["spo2"]))))
+
+    subj_bin = {sid: ita_bin(float(np.median(vals))) for sid, vals in subj_itas.items()}
+    bins_data: dict[str, list] = {}
+    for sid, err_v in rec_rows:
+        b = subj_bin.get(sid, "Unknown")
+        bins_data.setdefault(b, []).append((sid, err_v))
 
     fair_out = {}
     bin_maes = []

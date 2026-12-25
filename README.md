@@ -3,14 +3,14 @@
 Local Round 2 SpO₂ training, evaluation, trained ensemble weights, and real-time webcam prototype built around **RAC-Net v3** (`train_spo2_v3.py`, 14,532 parameters per head; 217,980 parameters for a 15-head ensemble).
 
 > **Important status — DO NOT submit any model below as a working SpO₂ estimator.**
-> Training ran correctly and all saved checkpoints load cleanly, **but none of the trained models can read SpO₂ yet**: every single model has a **higher MAE than always guessing the training-fold median**. Heart rate (Round 1 `OmniPhysNet`) remains the strong result. On simulated recordings with a true SpO₂ signal, the main model outputs approximately `98.4%` nearly constantly.
+> Training ran correctly and all saved checkpoints load cleanly, **but none of the trained models can read SpO₂ yet**: every single model has a **higher MAE than always answering the training-fold median**. Heart rate (Round 1 `OmniPhysNet`) remains the strong result. On simulated recordings with a true SpO₂ signal, the main model outputs approximately `98.4%` nearly constantly.
 
 ---
 
 ## Why the Current Models Failed
 
 1. **Missing hospital clinical data (biggest gap):** The organizers' Sri Ramachandra Hospital clinical cohort (`192` recordings with an `SpO2` column in Round 1) was **not available locally** and was **not used** in any run below.
-2. **Partial MCD-rPPG coverage:** Only **`108` of `~600` MCD-rPPG subjects** (`587` of `3,600` videos) were extracted; Round 1's pre-cached `1,754`-video `mcd_real` / `mcd_real_extra` cache was not present in this workspace.
+2. **Partial MCD-rPPG coverage & locked split caveat:** Only **`108` of `~600` MCD-rPPG subjects** (`587` of `3,600` videos) were extracted; Round 1's pre-cached `1,754`-video `mcd_real` / `mcd_real_extra` cache was not present in this workspace. **Locked Round 1 MCD people were NOT removed from training for these saved models.**
 3. **Training loss bias:** `SmoothL1(beta=0.5)` on a heavily left-skewed target (`mcd`: `mean = 97.59%`, `median = 98.0%`, `43.8%` at `99.0%`) pushed predictions **`+0.36%` to `+0.60%` above the mean**, adding error vs. the median. Fixing the loss alone is only expected to bring error roughly level with the median, not clearly beat it.
 
 ---
@@ -20,12 +20,12 @@ Local Round 2 SpO₂ training, evaluation, trained ensemble weights, and real-ti
 | Path | Description |
 | :--- | :--- |
 | `train_spo2_v3.py` | Round 2 `SpO2Head` v3 training & `--apply` evaluation script (pooled optical ratios + 1D-CNN AC trace network, 5 subject-wise folds × 3 seeds) |
-| `scripts/extract_mcd_rppg.py` | Multi-camera `C6_MCD_rPPG` 8-zone raw un-bandpassed RGB + `ppg_wave` extractor |
-| `scripts/extract_all_datasets.py` | Multi-dataset extractor covering `C1_DLCN` (`779` clips), `Patial C1_PhysDrive` (`6` sessions), and `MPU-rPPG` (`3` `.mp4` sessions) with disk-space safety guard |
-| `scripts/audit_other_datasets.py` | Aggregate-only dataset schema & SpO₂ column auditor |
-| `scripts/run_round2_tests.py` | Verification script (param cap, extended OOF metrics, risk–coverage, R/B sensitivity sweeps, 10–60 s pooling curve, trace-level stress tests, D65 ITA binning, latency/RTF) |
-| `scripts/live_camera_demo.py` | Local browser-based live webcam test server (`http://127.0.0.1:8765`, YuNet 8-zone tracker + HR + switchable SpO₂ ensembles) |
-| `models/` | Saved 5-fold × 3-seed ensembles (`135` `.pt` checkpoints + aggregate `report.json` files, `~9.6 MB` total) |
+| `scripts/extract_mcd_rppg.py` | Multi-camera `C6_MCD_rPPG` 8-zone raw un-bandpassed RGB + `ppg_wave` extractor (CLI flags for paths; no hard-coded drives) |
+| `scripts/extract_all_datasets.py` | Multi-dataset extractor covering `C1_DLCN` (`779` clips), `Patial C1_PhysDrive` (`6` sessions), and `MPU-rPPG` (`3` `.mp4` sessions) with CLI flags and disk-space safety guard |
+| `scripts/audit_other_datasets.py` | Aggregate-only dataset schema & SpO₂ column auditor (`--data-root`) |
+| `scripts/run_round2_tests.py` | Verification script (CLI flags; 1 disjoint ITA bin per subject via median `ITA°`) |
+| `scripts/live_camera_demo.py` | Local browser-based live webcam test server (`http://127.0.0.1:8765`, CLI flags for `--repo-dir` and `--runs-root`) |
+| `models/` | Saved POS-anchored 5-fold × 3-seed ensembles (`105` `.pt` checkpoints + aggregate `report.json` files) |
 | `results/round2_comprehensive_test_report.json` | Aggregate verification JSON (no row-level patient IDs) |
 
 *Raw videos, `.npz` feature caches, pulse anchors, `labels*.csv`, and `oof_predictions.csv` are intentionally excluded via `.gitignore`.*
@@ -47,9 +47,9 @@ Local Round 2 SpO₂ training, evaluation, trained ensemble weights, and real-ti
 
 ## Leak-Free POS-Anchored OOF Leaderboard (5 Folds × 3 Seeds = 15 Heads)
 
-*(The two `omni`-anchored runs — `v3_omni_both` and `v3_omni_ratios` — are **excluded** from this table because their pulse-waveform anchors came from Round 1 networks that had trained on MCD recordings.)*
+> **Invalid runs removed:** The two earlier `omni`-anchored runs (`v3_omni_both` and `v3_omni_ratios`) are **invalid and removed** from `models/` because their pulse-waveform inputs came from Round 1 networks that had trained on MCD recordings.
 
-| Model (`models/<name>/`) | `n` (subj) | Parts | MAE (med) | RMSE / ARMS | Bias | Bland–Altman 95% LoA | Pooled *r*¹ | Within-source *r* (`mcd` / `dlcn`) | Skill (95% CI) | PR-only | Cov95 |
+| Model (`models/<name>/`) | `n` (subj) | Parts | MAE (med) | RMSE / ARMS | Bias | Bland–Altman 95% LoA | Pooled *r*¹ | Within-source *r* (`mcd` / `dlcn`) | Skill (95% CI) | PR-only skill | Cov95 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **`v3_full_mcddlcn_both`** | `1,366` (`206`) | `both` | `1.143` (`1.102`) | `1.713` | `+0.400` | `[-2.865, +3.666]` | `+0.139`¹ | **`+0.052` / `-0.040`** | `-0.037` (`[-0.070, -0.004]`) | `-0.051` | `94.4%` |
 | `v3_mcddlcn_pos_network` | `782` (`206`) | `network` | `1.227` (`1.185`) | `1.937` | `+0.361` | `[-3.373, +4.094]` | `+0.176`¹ | `+0.109` / `+0.108` | `-0.035` (`[-0.064, -0.010]`) | `-0.122` | `92.3%` |
@@ -59,32 +59,35 @@ Local Round 2 SpO₂ training, evaluation, trained ensemble weights, and real-ti
 | `v3_pos_both` | `587` (`108`) | `both` | `1.252` (`1.225`) | `2.056` | `+0.474` | `[-3.452, +4.399]` | `+0.169` | `+0.169` / — | `-0.022` (`[-0.068, +0.017]`) | `-0.162` | `93.0%` |
 | `v3_pos_ratios` | `587` (`108`) | `ratios` | `1.262` (`1.225`) | `2.113` | `+0.592` | `[-3.388, +4.572]` | `+0.042` | `+0.042` / — | `-0.031` (`[-0.058, -0.005]`) | `-0.162` | `90.6%` |
 
-¹ **Pooled *r* caveat:** On multi-dataset runs, pooled correlation (`+0.139` to `+0.176`) is mostly driven by the difference between the two dataset averages (`mcd` median `98.0%` vs. `dlcn` median `97.0%`). **Within each individual dataset, `v3_full_mcddlcn_both` correlation is `+0.052` (`mcd`) and `-0.040` (`dlcn`).**
+¹ **Pooled *r* caveat:** Correlation `+0.139` comes mostly from the two datasets having different medians (`mcd` `98.0%` vs. `dlcn` `97.0%`). **Within each dataset, `v3_full_mcddlcn_both` correlation is `-0.040` (`dlcn`) and `+0.052` (`mcd`).**
 
 ---
 
-## Verification Gates & Diagnostic Caveats
+## Verification Gates & Diagnostic Limits
 
 | Gate / Check | Result | Bar | Status |
 | :--- | :--- | :--- | :---: |
 | **Parameter budget** | `14,532`/head × `15` = `217,980` | `≤ 250,000` | **PASS** |
 | **Efficiency / RTF** (`15` heads) | CPU `54.67 ms` / 30s (`RTF = 0.00182`) · CUDA `91.64 ms` (`10.89 MB` VRAM) | `RTF ≤ 0.5` | **PASS** |
 | **Primary SpO₂ skill** | **Every model lost to guessing the median** (best: `-0.022` `[-0.068, +0.017]`) | CI low `> 0.0` | **FAIL** |
+| **vs. pulse-rate-only control** | `v3_full`: `-0.037` vs `-0.051` · `v3_pos_both`: `-0.022` vs `-0.162` | Better than PR-only **and** median | **Both worse than median** |
 | **R-pulse `+20%` sensitivity probe** | `v3_full`: `+0.025` (`MEAN_COLLAPSE`) · `network`: `+0.061` · `pos_both`: `+0.090` (`WRONG_SIGN`) | Clearly negative | **FAIL** |
-| **Low light / low res / low fps / mask** | Max trace-level added error `+0.006` | CI upper `< 0.2` | **UNINFORMATIVE**² |
-| **Skin tone (`C2` ITA binning)** | Bin subject counts sum to **`445`** across only **`206`** unique subjects | Disjoint bins, `±25%` rel | **CONFOUNDED**³ |
+| **Low light / low res / low fps / mask** | Max trace-level added error `+0.006` | CI upper `< 0.2` | **not shown**² |
+| **Skin tone (`C2` ITA binning)** | Earlier per-recording binning summed to `445` people across `206` unique subjects | Disjoint bins, `±25%` rel | **lighting-confounded**³ |
 | **ARMS context** *(ISO 80601-2-61, NOT certification)* | `v3_full`: `1.713%` *(median alone is already close)* | `≤ 3.0%` context | Context only |
 
-² **Constraint tests caveat:** A near-constant model anchored close to the median passes any paired added-error test trivially (`~0.000` change), and these perturbations were emulated on extracted color traces rather than degraded raw videos.  
-³ **Skin-tone caveat:** Because the same person appeared in multiple `ITA°` bins across cameras/clips (sum of bin subject counts `445` vs. `206` unique subjects), the `ITA°` calculation is measuring **lighting/exposure shifts** alongside skin tone — those bin MAEs cannot be read as pure Fitzpatrick fairness.
+² **Not shown:** These four tests were simulated on extracted colour traces (not degraded raw videos), and near-constant predictions anchored near the median pass any delta test trivially.  
+³ **Skin-tone limit (disjoint 1-bin-per-subject recomputation below):** Per-recording `ITA°` previously put the same person into multiple bins (`445` total vs. `206` unique people). Giving each person **one** group using their median `ITA°` across recordings gives exact total `206`, **but low-light `C1_DLCN` clips still push dark recordings into `VI` — so this measure tracks lighting/exposure as well as skin tone**:
 
----
-
-## Next Steps
-
-1. Count real (non-blank) `SpO2` values in the organizers' hospital table (keep the `47` locked recordings out, and keep all hospital data strictly **off GitHub**).
-2. Add the remaining `~492` `MCD-rPPG` subjects (either from Round 1's `1,754`-video cache or by extracting the rest of `C6_MCD_rPPG`).
-3. Retrain once with a corrected loss (removing the `+0.4%` upward bias) and decide by **31 December**: if the retrain still fails to beat the median in subject-wise CV, **ship the source median plus only as much model correction as CV supports (even if zero)** and report that honestly.
+| Disjoint Median `ITA°` Bin | Recordings | Unique Subjects | MAE (`v3_full_mcddlcn_both`) |
+| :--- | :---: | :---: | :---: |
+| `II (41..55]` *(underpowered)* | `24` | `4` | `0.537` |
+| `III (28..41]` | `33` | `6` | `1.579` |
+| `IV (10..28]` | `170` | `31` | `1.375` |
+| `V (-30..10]` | `286` | `53` | `1.191` |
+| `VI (<=-30)` *(includes low-light clips)* | `765` | `101` | `1.067` |
+| `Unknown` (`L* < 12`) | `88` | `11` | `1.196` |
+| **Total** | **`1,366`** | **`206`** | **`1.143`** |
 
 ---
 
@@ -102,9 +105,9 @@ python train_spo2_v3.py --labels path/to/labels.csv --out runs/v3 --parts both -
 # 3. Evaluate a frozen run on unseen subjects
 python train_spo2_v3.py --labels path/to/unseen.csv --apply models/v3_full_mcddlcn_both
 
-# 4. Run diagnostic script (requires local extracted cache_npz/ + SPC-RRU)
-python scripts/run_round2_tests.py
+# 4. Run diagnostic script (pass paths via CLI flags)
+python scripts/run_round2_tests.py --repo-dir path/to/SPC-RRU --runs-root path/to/runs
 
 # 5. Launch live webcam prototype (http://127.0.0.1:8765)
-python scripts/live_camera_demo.py
+python scripts/live_camera_demo.py --repo-dir path/to/SPC-RRU --runs-root models
 ```

@@ -4,11 +4,13 @@ Serves a self-contained web UI on http://127.0.0.1:8765 using the browser's
 getUserMedia webcam API (no external CDNs, no frames saved to disk, 100% local).
 
 Usage:
-    P:\\Pranshu\\4) Projects\\15) IEEE_SP\\.venv\\Scripts\\python.exe live_camera_demo.py
+    python scripts/live_camera_demo.py --repo-dir path/to/SPC-RRU --runs-root path/to/models
 """
 
+import argparse
 import base64
 import json
+import os
 import sys
 import threading
 import time
@@ -22,9 +24,9 @@ import numpy as np
 import scipy.signal as sps
 import torch
 
-WORK_ROOT = Path(r"P:\Pranshu\4) Projects\15) IEEE_SP")
-REPO_DIR = WORK_ROOT / "SPC-RRU-main"
-RUNS_ROOT = WORK_ROOT / "round2_local_runs"
+WORK_ROOT = Path(os.environ.get("SPO2_WORK_ROOT", Path.cwd()))
+REPO_DIR = Path(os.environ.get("SPC_RRU_DIR", WORK_ROOT / "SPC-RRU-main"))
+RUNS_ROOT = Path(os.environ.get("SPO2_RUNS_ROOT", Path(__file__).resolve().parent.parent / "models"))
 if str(REPO_DIR) not in sys.path:
     sys.path.insert(0, str(REPO_DIR))
 
@@ -524,6 +526,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo-dir", default=str(REPO_DIR), help="Path to SPC-RRU repository")
+    ap.add_argument("--runs-root", default=str(RUNS_ROOT), help="Directory containing trained model folders")
+    ap.add_argument("--host", default=HOST)
+    ap.add_argument("--port", type=int, default=PORT)
+    args = ap.parse_args()
+    REPO_DIR = Path(args.repo_dir)
+    RUNS_ROOT = Path(args.runs_root)
+    YUNET_PATH = REPO_DIR / "models" / "pretrained" / "face_detection_yunet_2023mar.onnx"
+    HOST, PORT = args.host, args.port
     ENGINE = LiveEngine()
     print(f"[READY] Open http://{HOST}:{PORT} in your browser (Ctrl+C to stop).", flush=True)
     srv = ThreadingHTTPServer((HOST, PORT), Handler)

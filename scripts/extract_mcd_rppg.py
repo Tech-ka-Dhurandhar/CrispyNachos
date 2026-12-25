@@ -15,10 +15,10 @@ import cv2
 import numpy as np
 import pandas as pd
 
-WORK_ROOT = Path(r"P:\Pranshu\4) Projects\15) IEEE_SP")
-REPO_DIR = WORK_ROOT / "SPC-RRU-main"
-DATA_ROOT = Path(r"G:\My Drive\IEEE\Data_Sets")
-OUT_ROOT = WORK_ROOT / "round2_local_runs"
+WORK_ROOT = Path(os.environ.get("SPO2_WORK_ROOT", Path.cwd()))
+REPO_DIR = Path(os.environ.get("SPC_RRU_DIR", WORK_ROOT / "SPC-RRU-main"))
+DATA_ROOT = Path(os.environ.get("SPO2_DATA_ROOT", WORK_ROOT / "datasets"))
+OUT_ROOT = Path(os.environ.get("SPO2_OUT_ROOT", WORK_ROOT / "runs"))
 CACHE_DIR = OUT_ROOT / "cache_npz"
 ANCHOR_DIR = OUT_ROOT / "anchors"
 
@@ -231,7 +231,7 @@ def cmd_extract(args) -> None:
 
 
 def cmd_anchors(args) -> None:
-    """Export Round 1 OmniPhysNet v5.3 pulse-waveform anchors (GPU) into round2_local_runs/anchors/."""
+    """Export Round 1 OmniPhysNet v5.3 pulse-waveform anchors (GPU) into <out-root>/anchors/."""
     import torch
     from scripts.train_clinical_omniphys import (
         CANONICAL_FS,
@@ -354,6 +354,9 @@ def cmd_train(args) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
+    ap.add_argument("--repo-dir", default=str(REPO_DIR), help="Path to SPC-RRU repository")
+    ap.add_argument("--data-root", default=str(DATA_ROOT), help="Path to datasets root containing C6_MCD_rPPG")
+    ap.add_argument("--out-root", default=str(OUT_ROOT), help="Output directory for cache_npz, anchors, labels, runs")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     pe = sub.add_parser("extract")
@@ -375,6 +378,13 @@ if __name__ == "__main__":
     pt.add_argument("--wave", type=float, default=0.1)
 
     args = ap.parse_args()
+    REPO_DIR = Path(args.repo_dir)
+    DATA_ROOT = Path(args.data_root)
+    OUT_ROOT = Path(args.out_root)
+    CACHE_DIR = OUT_ROOT / "cache_npz"
+    ANCHOR_DIR = OUT_ROOT / "anchors"
+    if str(REPO_DIR) not in sys.path:
+        sys.path.insert(0, str(REPO_DIR))
     if args.cmd == "extract":
         cmd_extract(args)
     elif args.cmd == "anchors":

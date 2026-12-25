@@ -1,10 +1,10 @@
 """Multi-dataset direct-from-Drive extractor for Round 2 SpO2 (RAC-Net v3).
 
-Extracts all usable SpO2-labelled datasets in G:\\My Drive\\IEEE\\Data_Sets:
+Extracts all usable SpO2-labelled datasets under --data-root:
   - C1_DLCN      (128x128 .h5 clips, imgs + bvp + spo2, 98 subjects, 30 fps)
   - Patial C1_PhysDrive (AFH1/{AS..CT} RGB.mp4 + Label/SPO2.mat + Label/BVP.mat)
-  - MPU-rPPG     (4 .mp4 + Output.csv pairs; skips 7.25 GB .mkv to protect C: space)
-  - Keeps existing C6_MCD_rPPG rows from round2_local_runs/labels.csv untouched.
+  - MPU-rPPG     (4 .mp4 + Output.csv pairs; skips 7.25 GB .mkv to protect disk space)
+  - Keeps existing C6_MCD_rPPG rows from <out-root>/labels.csv untouched.
 
 Hard safety guard: stops reading new Drive files if C: free space drops below --min-c-gb.
 Zero deletions, zero git operations, aggregate-only logging.
@@ -24,10 +24,10 @@ import numpy as np
 import pandas as pd
 import scipy.io as sio
 
-WORK_ROOT = Path(r"P:\Pranshu\4) Projects\15) IEEE_SP")
-REPO_DIR = WORK_ROOT / "SPC-RRU-main"
-DATA_ROOT = Path(r"G:\My Drive\IEEE\Data_Sets")
-OUT_ROOT = WORK_ROOT / "round2_local_runs"
+WORK_ROOT = Path(os.environ.get("SPO2_WORK_ROOT", Path.cwd()))
+REPO_DIR = Path(os.environ.get("SPC_RRU_DIR", WORK_ROOT / "SPC-RRU-main"))
+DATA_ROOT = Path(os.environ.get("SPO2_DATA_ROOT", WORK_ROOT / "datasets"))
+OUT_ROOT = Path(os.environ.get("SPO2_OUT_ROOT", WORK_ROOT / "runs"))
 CACHE_DIR = OUT_ROOT / "cache_npz"
 
 if str(REPO_DIR) not in sys.path:
@@ -310,11 +310,19 @@ def extract_mpu(min_c_gb: float) -> list[dict]:
 
 
 def main():
+    global REPO_DIR, DATA_ROOT, OUT_ROOT, CACHE_DIR
     ap = argparse.ArgumentParser()
+    ap.add_argument("--repo-dir", default=str(REPO_DIR), help="Path to SPC-RRU repository")
+    ap.add_argument("--data-root", default=str(DATA_ROOT), help="Path to datasets root")
+    ap.add_argument("--out-root", default=str(OUT_ROOT), help="Output directory for cache_npz and labels")
     ap.add_argument("--min-c-gb", type=float, default=5.0)
     ap.add_argument("--dlcn-per-subj", type=int, default=2)
     ap.add_argument("--dlcn-max", type=int, default=220)
     args = ap.parse_args()
+    REPO_DIR = Path(args.repo_dir)
+    DATA_ROOT = Path(args.data_root)
+    OUT_ROOT = Path(args.out_root)
+    CACHE_DIR = OUT_ROOT / "cache_npz"
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     print(f"Start C_free={c_free_gb():.2f} GB (stop guard={args.min_c_gb:.2f} GB)", flush=True)
