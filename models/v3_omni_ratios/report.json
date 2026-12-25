@@ -1,0 +1,48 @@
+{
+ "pooled": {
+  "n": 587,
+  "subjects": 108,
+  "mae": 1.264,
+  "mae_median": 1.225,
+  "rmse": 2.124,
+  "r": -0.047,
+  "skill": [
+   -0.032,
+   [
+    -0.059,
+    -0.006
+   ]
+  ],
+  "skill_pulse_rate_only": [
+   -0.164,
+   [
+    -0.247,
+    -0.098
+   ]
+  ]
+ },
+ "mcd": {
+  "n": 587,
+  "subjects": 108,
+  "mae": 1.264,
+  "mae_median": 1.225,
+  "rmse": 2.124,
+  "r": -0.047,
+  "skill": [
+   -0.032,
+   [
+    -0.059,
+    -0.006
+   ]
+  ],
+  "skill_pulse_rate_only": [
+   -0.164,
+   [
+    -0.247,
+    -0.098
+   ]
+  ]
+ },
+ "probe: red pulse +20% moves SpO2 by": 0.016,
+ "parameters per head": 14532
+}

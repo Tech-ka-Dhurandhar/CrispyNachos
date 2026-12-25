@@ -1,0 +1,114 @@
+{
+ "pooled": {
+  "n": 791,
+  "subjects": 210,
+  "mae": 1.205,
+  "mae_median": 1.176,
+  "rmse": 1.933,
+  "r": 0.169,
+  "skill": [
+   -0.025,
+   [
+    -0.049,
+    -0.005
+   ]
+  ],
+  "skill_pulse_rate_only": [
+   -0.118,
+   [
+    -0.174,
+    -0.073
+   ]
+  ]
+ },
+ "dlcn": {
+  "n": 195,
+  "subjects": 98,
+  "mae": 1.084,
+  "mae_median": 1.067,
+  "rmse": 1.446,
+  "r": 0.132,
+  "skill": [
+   -0.017,
+   [
+    -0.06,
+    0.022
+   ]
+  ],
+  "skill_pulse_rate_only": [
+   -0.07,
+   [
+    -0.121,
+    -0.028
+   ]
+  ]
+ },
+ "mcd": {
+  "n": 587,
+  "subjects": 108,
+  "mae": 1.257,
+  "mae_median": 1.225,
+  "rmse": 2.082,
+  "r": 0.076,
+  "skill": [
+   -0.026,
+   [
+    -0.054,
+    -0.003
+   ]
+  ],
+  "skill_pulse_rate_only": [
+   -0.132,
+   [
+    -0.204,
+    -0.075
+   ]
+  ]
+ },
+ "mpu": {
+  "n": 3,
+  "subjects": 3,
+  "mae": 0.077,
+  "mae_median": 0.0,
+  "rmse": 0.083,
+  "r": NaN,
+  "skill": [
+   -2529.806,
+   [
+    -3306.583,
+    -1156.167
+   ]
+  ],
+  "skill_pulse_rate_only": [
+   -7121.659,
+   [
+    -9765.227,
+    -2596.696
+   ]
+  ]
+ },
+ "physdrive": {
+  "n": 6,
+  "subjects": 1,
+  "mae": 0.611,
+  "mae_median": 0.5,
+  "rmse": 0.77,
+  "r": 0.338,
+  "skill": [
+   -0.222,
+   [
+    -0.222,
+    -0.222
+   ]
+  ],
+  "skill_pulse_rate_only": [
+   0.146,
+   [
+    0.146,
+    0.146
+   ]
+  ]
+ },
+ "probe: red pulse +20% moves SpO2 by": 0.048,
+ "parameters per head": 14532
+}

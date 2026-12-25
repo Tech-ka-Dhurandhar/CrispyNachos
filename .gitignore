@@ -1,0 +1,15 @@
+# Raw datasets, caches, per-person labels & OOF rows (never commit)
+*.npz
+*.npy
+*.csv
+*.avi
+*.mp4
+*.mkv
+*.h5
+cache_npz/
+anchors/
+data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
