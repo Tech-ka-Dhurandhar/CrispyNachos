@@ -10,7 +10,7 @@ Local Round 2 SpO₂ training, evaluation, trained ensemble weights, and real-ti
 ## Why the Current Models Failed
 
 1. **Missing hospital clinical data (biggest gap):** The organizers' Sri Ramachandra Hospital clinical cohort (`192` recordings with an `SpO2` column in Round 1) was **not available locally** and was **not used** in any run below.
-2. **Partial MCD-rPPG coverage & locked split caveat:** Only **`108` of `~600` MCD-rPPG subjects** (`587` of `3,600` videos) were extracted; Round 1's pre-cached `1,754`-video `mcd_real` / `mcd_real_extra` cache was not present in this workspace. **Locked Round 1 MCD people were NOT removed from training for these saved models.**
+2. **Full MCD-rPPG coverage tested (`599` / `600` subjects), locked split caveat remains:** Earlier runs covered only `108` of `~600` MCD-rPPG subjects (`587` videos). New full-cohort runs (`full600_A_mcd_both`, `full600_B_mcd_ratios`) cover **`599` subjects (`3,493` recordings, `1,182` sessions)** and **still lose to guessing the median** (`0.898` and `0.900` vs. `0.863`). Round 1's pre-cached `1,754`-video `mcd_real` / `mcd_real_extra` cache was not present in this workspace, so **locked Round 1 MCD people were NOT removed from training for these saved models.**
 3. **Training loss bias:** `SmoothL1(beta=0.5)` on a heavily left-skewed target (`mcd`: `mean = 97.59%`, `median = 98.0%`, `43.8%` at `99.0%`) pushed predictions **`+0.36%` to `+0.60%` above the mean**, adding error vs. the median. Fixing the loss alone is only expected to bring error roughly level with the median, not clearly beat it.
 
 ---
@@ -25,7 +25,7 @@ Local Round 2 SpO₂ training, evaluation, trained ensemble weights, and real-ti
 | `scripts/audit_other_datasets.py` | Aggregate-only dataset schema & SpO₂ column auditor (`--data-root`) |
 | `scripts/run_round2_tests.py` | Verification script (CLI flags; 1 disjoint ITA bin per subject via median `ITA°`) |
 | `scripts/live_camera_demo.py` | Local browser-based live webcam test server (`http://127.0.0.1:8765`, CLI flags for `--repo-dir` and `--runs-root`) |
-| `models/` | Saved POS-anchored 5-fold × 3-seed ensembles (`105` `.pt` checkpoints + aggregate `report.json` files) |
+| `models/` | Saved POS-anchored 5-fold × 3-seed ensembles (earlier runs + `step4_*` + full-cohort `full600_*`: `.pt` checkpoints, `report.json`, and `shrink_k.json`) |
 | `results/round2_comprehensive_test_report.json` | Aggregate verification JSON (no row-level patient IDs) |
 
 *Raw videos, `.npz` feature caches, pulse anchors, `labels*.csv`, and `oof_predictions.csv` are intentionally excluded via `.gitignore`.*
@@ -36,7 +36,8 @@ Local Round 2 SpO₂ training, evaluation, trained ensemble weights, and real-ti
 
 | Source | Recordings | Unique Subjects | Sessions | Mean / Median / Range | `< 95%` |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **`C6_MCD_rPPG`** (`mcd`) | `587` | `108` | `199` | `97.59%` / `98.0%` / `[86.0, 99.0]` | `59` |
+| **`C6_MCD_rPPG`** (`mcd`, full cohort — `full600_*`) | `3,493` | `599` | `1,182` | — / `98.0%` / `[86.0, 99.0]` | `59` |
+| **`C6_MCD_rPPG`** (`mcd`, earlier subset) | `587` | `108` | `199` | `97.59%` / `98.0%` / `[86.0, 99.0]` | `59` |
 | **`C1_DLCN`** (`dlcn`) | `779` | `98` | `779` | `97.12%` / `97.0%` / `[87.5, 99.0]` | `17` |
 | **`Patial C1_PhysDrive`** (`physdrive`) | `6` | `1` | `6` | — / `97.5%` / `[97.0, 98.0]` | `0` |
 | **`MPU-rPPG`** (`mpu`, `.mp4` subset) | `3` | `3` | `3` | `97.0%` / `97.0%` / `[97.0, 97.0]` | `0` |
@@ -45,7 +46,22 @@ Local Round 2 SpO₂ training, evaluation, trained ensemble weights, and real-ti
 
 ---
 
-## Leak-Free POS-Anchored OOF Leaderboard (5 Folds × 3 Seeds = 15 Heads)
+## Full-Cohort MCD-rPPG Runs (599 People, Safe Fallback `k`)
+
+Default `train_spo2_v3.py` settings, POS pulse anchor, nested out-of-fold safe fallback `final = median + k * (model - median)` (`k ∈ [0, 1]`, step `0.05`). No DLCN, PhysDrive, or MPU data.
+
+| Model (`models/<name>/`) | `n` (subj) | Parts | MAE (med) | RMSE | Within-source *r* | Raw Skill (95% CI) | PR-only Skill | Red `+20%` | `k` (folds / all) | Final Skill | Status |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`full600_A_mcd_both`** | `3,493` (`599`) | `both` | `0.898` (`0.863`) | `1.318` | `+0.109` | `-0.040` (`[-0.068, -0.016]`) | `-0.007` | `+0.051` | `[0, 0, 0, 0, 0]` / **`0.0`** | `0.000` | **FAIL** |
+| **`full600_B_mcd_ratios`** | `3,493` (`599`) | `ratios` | `0.900` (`0.863`) | `1.317` | `+0.051` | `-0.044` (`[-0.068, -0.021]`) | `-0.007` | `+0.029` | `[0, 0, 0, 0, 0]` / **`0.0`** | `0.000` | **FAIL** |
+| `step4_A_mcd_both` *(108 subj)* | `587` (`108`) | `both` | `1.251` (`1.225`) | `2.055` | `+0.171` | `-0.022` (`[-0.067, +0.018]`) | `-0.162` | `+0.091` | `[0, 0, 0, 0, 0]` / **`0.0`** | `0.000` | **FAIL** |
+| `step4_B_mcd_ratios` *(108 subj)* | `587` (`108`) | `ratios` | `1.262` (`1.225`) | `2.113` | `+0.042` | `-0.031` (`[-0.058, -0.005]`) | `-0.162` | `-0.011` | `[0, 0, 0, 0, 0]` / **`0.0`** | `0.000` | **FAIL** |
+
+*Note: Lower raw MAE on the full cohort (`0.898` vs. `1.251`) reflects the cohort having far more healthy `98–99%` recordings (`median MAE = 0.863` vs. `1.225`), not better SpO₂ skill. Both full-cohort runs fail three of four acceptance gates (raw skill CI below `0`, worse than pulse-rate-only control, and wrong-sign red-pulse probe).*
+
+---
+
+## Leak-Free POS-Anchored OOF Leaderboard (Earlier 108–210 Subject Runs)
 
 > **Invalid runs removed:** The two earlier `omni`-anchored runs (`v3_omni_both` and `v3_omni_ratios`) are **invalid and removed** from `models/` because their pulse-waveform inputs came from Round 1 networks that had trained on MCD recordings.
 
